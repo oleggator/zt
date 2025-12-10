@@ -1,12 +1,13 @@
 [project]
 name = "zt"
 version = "0.1.0"
-description = "Add your description here"
+description = "ZeroTier Self-Hosted Controller Management CLI"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
-
-[dependency-groups]
-dev = [
-    "openapi-python-client>=0.28.0",
+dependencies = [
+    "rich>=14.2.0",
+    "typer>=0.20.0",
 ]
+
+[project.scripts]
+ztctl = "cli.main:main"

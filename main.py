@@ -1,3 +1,5 @@
+import zero-tier-one-service-client
+
 def main():
     print("Hello from zt!")
 
