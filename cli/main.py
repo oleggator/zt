@@ -98,7 +98,9 @@ def info():
     )
     console.print()
     console.print("[bold]Configuration:[/bold]")
-    console.print("  Set ZT_AUTH_TOKEN environment variable or ensure ZeroTier is installed.")
+    console.print(
+        "  Set ZT_AUTH_TOKEN environment variable or ensure ZeroTier is installed."
+    )
     console.print("  Set ZT_API_URL to override default (http://localhost:9993)")
     console.print()
     console.print("[bold]Commands:[/bold]")

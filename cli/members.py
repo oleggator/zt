@@ -273,7 +273,7 @@ def set_member_ip(
         console.print(f"[red]Error: {response.status_code}[/red]")
         raise typer.Exit(1)
 
-    console.print(f"[green]IP address assigned successfully![/green]")
+    console.print("[green]IP address assigned successfully![/green]")
     console.print(f"Member {node_id} now has: {', '.join(ip_assignments)}")
 
 

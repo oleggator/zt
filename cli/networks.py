@@ -1,6 +1,5 @@
 """Network management commands"""
 
-import json
 from typing import Optional
 
 import typer
@@ -354,7 +353,9 @@ def delete_network(
         network_id=network_id, client=client
     )
 
-    response = network_delete_network.sync_detailed(network_id=network_id, client=client)
+    response = network_delete_network.sync_detailed(
+        network_id=network_id, client=client
+    )
 
     if response.status_code == 404:
         console.print(f"[red]Network {network_id} not found[/red]")
