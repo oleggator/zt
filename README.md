@@ -1,336 +1,177 @@
-# ZeroTier Controller CLI (ztctl)
+# ztctl
 
-A powerful command-line interface for managing self-hosted ZeroTier network controllers. This tool provides an easy way to create, configure, and manage ZeroTier networks and their members without using the web UI.
+Command-line interface for a self-hosted ZeroTier network controller.
 
-## Features
+## Walkthrough
 
-- **Network Management**: Create, list, update, and delete networks
-- **Member Management**: Authorize, deauthorize, and configure network members
-- **IP Assignment**: Manage static IP assignments for members
-- **Rich Output**: Beautiful formatted tables and colored output using Rich
-- **Flexible Configuration**: Support for environment variables and auto-discovery of auth tokens
+This walkthrough creates a private network, joins one laptop, and gives the laptop a
+fixed address. The IDs below are examples. Replace them with the IDs that your own
+controller prints.
 
-## Installation
+### 1. Install
 
-### Prerequisites
-
-- Python 3.13+
-- ZeroTier One service running (for controller functionality)
-- `uv` package manager (recommended) or `pip`
-
-### Install with uv (Recommended)
+Install the CLI and the generated API client. Both installs are necessary, because the
+client is not on PyPI and the root project does not declare it as a dependency.
 
 ```bash
-# Clone and install dependencies
-cd /path/to/zt
-uv pip install -e .
-uv pip install -e ./zero-tier-one-service-client
-
-# Run with uv (no activation needed!)
-uv run ztctl --help
-
-# Or use directly from venv
-.venv/bin/ztctl --help
+uv pip install -e . && uv pip install -e ./zero-tier-one-service-client
 ```
 
-### Install with pip
+### 2. Point the CLI at the controller
 
-```bash
-pip install -e .
-pip install -e ./zero-tier-one-service-client
-```
-
-## Configuration
-
-The CLI needs access to your ZeroTier controller API. Configure it using one of these methods:
-
-### Option 1: Environment Variables (Recommended)
+Export the controller token:
 
 ```bash
 export ZT_AUTH_TOKEN="your-token-here"
-export ZT_API_URL="http://localhost:9993"  # Optional, defaults to localhost:9993
 ```
 
-### Option 2: Auto-discovery
+If `ZT_AUTH_TOKEN` is empty, the CLI reads `authtoken.secret` from the ZeroTier
+directory for the platform: `/var/lib/zerotier-one` on Linux,
+`~/Library/Application Support/ZeroTier` on macOS, `C:\ProgramData\ZeroTier\One` on
+Windows. On Linux and macOS, that file often needs root permission. Set `ZT_API_URL` to
+replace the default `http://localhost:9993`.
 
-The CLI will automatically try to read the auth token from the default ZeroTier installation paths:
-
-- **macOS**: `~/Library/Application Support/ZeroTier/authtoken.secret`
-- **Linux**: `/var/lib/zerotier-one/authtoken.secret`
-- **Windows**: `C:\ProgramData\ZeroTier\One\authtoken.secret`
-
-## Usage
-
-All commands below can be run with `uv run ztctl` or `.venv/bin/ztctl`.
-
-### Controller Status
-
-Check if your controller is running and healthy:
+### 3. Confirm that the controller answers
 
 ```bash
 uv run ztctl status
 ```
 
-### Network Management
+```
+         ZeroTier Controller Status
+┌───────────────────────────┬───────────────┐
+│ Controller                │ ✓ Active      │
+│ API Version               │ 4             │
+│ Database Ready            │ ✓ Yes         │
+│ Clock                     │ 1757400000000 │
+│                           │               │
+│ Node Information          │               │
+│ Node ID                   │ a1b2c3d4e5    │
+│ Version                   │ 1.14.2        │
+│ Online                    │ ✓ Yes         │
+│ TCP Fallback              │ Inactive      │
+└───────────────────────────┴───────────────┘
+╭─────────────── ✓ Healthy ────────────────╮
+│ Controller is running and ready to       │
+│ accept requests                          │
+╰──────────────────────────────────────────╯
+```
 
-#### List all networks
+`Controller` and `Database Ready` must both show a check mark. A red error instead means
+that the node does not run as a controller.
+
+### 4. Create the network
 
 ```bash
-# Simple list (just IDs)
-ztctl network list
-
-# Detailed list with full information
-ztctl network list --verbose
+uv run ztctl network create --name "Office" --cidr 10.10.10.0/24
 ```
 
-#### Create a new network
+```
+╭─────────────── ✓ Success ────────────────╮
+│ Network created successfully!            │
+│                                          │
+│ Network ID: a1b2c3d4e5f60718             │
+│ Name: Office                             │
+│ Private: Yes                             │
+╰──────────────────────────────────────────╯
+```
+
+The controller allocates the 16-character network ID. Copy it. `--cidr` fills the
+address pool with the usable hosts of the range and adds a matching route. The network
+is private, so every device waits for authorization. Add `--public` for an open network,
+or `--no-auto-assign` to hand out no addresses at all.
+
+### 5. Join from the device
+
+Run this command on the laptop, not on the controller:
 
 ```bash
-# Create a private network with automatic IP assignment
-ztctl network create --name "My Home Network" --cidr 10.147.20.0/24
-
-# Create a public network
-ztctl network create --name "Public Test" --public
+zerotier-cli join a1b2c3d4e5f60718
 ```
 
-#### Show network details
+The laptop now appears on the controller, and it stays blocked until step 6 finishes.
+
+### 6. Find the new member
 
 ```bash
-# Human-readable format
-ztctl network show <network-id>
-
-# JSON output
-ztctl network show <network-id> --json
+uv run ztctl member list a1b2c3d4e5f60718 -v
 ```
 
-#### Update a network
+```
+                Network Members (2 total, 1 authorized)
+┏━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Node ID    ┃ Name      ┃ Authorized ┃ IP Assignments ┃ Last Seen     ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ 9f8e7d6c5b │ Laptop    │ ✓          │ 10.10.10.1     │ 1757399000000 │
+│ 1a2b3c4d5e │ (unnamed) │ ✗          │ -              │ Never         │
+└────────────┴───────────┴────────────┴────────────────┴───────────────┘
+```
+
+The new laptop is the row with the cross mark. Its node ID is the 10-character value in
+the first column. `Last Seen` holds the last authorization time in milliseconds.
+Without `-v`, the command prints only node IDs and revision counters. Add `-a` next to
+`-v` to hide the members that wait for authorization.
+
+### 7. Authorize the device
 
 ```bash
-# Change name
-ztctl network update <network-id> --name "New Name"
-
-# Make it public
-ztctl network update <network-id> --public
-
-# Add a route
-ztctl network update <network-id> --add-route "192.168.1.0/24,10.147.20.1"
+uv run ztctl member authorize a1b2c3d4e5f60718 1a2b3c4d5e --name "Laptop"
 ```
 
-#### Delete a network
+`--name` sets the label in the same request. The laptop reaches the network within a few
+seconds.
+
+### 8. Give the device a fixed address
 
 ```bash
-# With confirmation prompt
-ztctl network delete <network-id>
-
-# Skip confirmation
-ztctl network delete <network-id> --yes
+uv run ztctl member set-ip a1b2c3d4e5f60718 1a2b3c4d5e 10.10.10.50
 ```
 
-### Member Management
+The address must fall inside the range from step 4. This command replaces every address
+that the member holds. Add `--add` to keep the existing addresses.
 
-#### List network members
+### 9. Read the result
 
 ```bash
-# Simple list (IDs and revision counters)
-ztctl member list <network-id>
-
-# Detailed list with all information
-ztctl member list <network-id> --verbose
-
-# Show only authorized members
-ztctl member list <network-id> --verbose --authorized
+uv run ztctl member show a1b2c3d4e5f60718 1a2b3c4d5e
 ```
 
-#### Show member details
+Add `--json` for machine-readable output. The same flag works on `network show`.
+
+## Commands
+
+Run every command with `uv run ztctl`. When the virtual environment is active, run
+`ztctl` directly.
+
+```
+status
+info
+network list [-v]
+network create --name NAME [--cidr CIDR] [--public] [--no-auto-assign]
+network show <network-id> [--json]
+network update <network-id> [--name NAME] [--public] [--add-route "target[,via]"]
+network delete <network-id> [--yes]
+member list <network-id> [-v] [-a]
+member show <network-id> <node-id> [--json]
+member authorize <network-id> <node-id> [--name NAME]
+member deauthorize <network-id> <node-id>
+member set-ip <network-id> <node-id> <ip> [--add]
+member set-name <network-id> <node-id> <name>
+member bridge <network-id> <node-id> --enable|--disable
+member delete <network-id> <node-id> [--yes]
+```
+
+For the full options of one command, run `ztctl <command> --help`.
+
+## Develop
+
+The client in `zero-tier-one-service-client` is generated from `openapi.yaml`. After the
+specification changes, generate it again and install it again:
 
 ```bash
-# Human-readable format
-ztctl member show <network-id> <node-id>
-
-# JSON output
-ztctl member show <network-id> <node-id> --json
+make generate && uv pip install -e ./zero-tier-one-service-client
 ```
-
-#### Authorize a member
-
-```bash
-# Simple authorization
-ztctl member authorize <network-id> <node-id>
-
-# Authorize with a friendly name
-ztctl member authorize <network-id> <node-id> --name "John's Laptop"
-```
-
-#### Deauthorize a member
-
-```bash
-ztctl member deauthorize <network-id> <node-id>
-```
-
-#### Assign IP addresses
-
-```bash
-# Set a single IP (replaces existing assignments)
-ztctl member set-ip <network-id> <node-id> 10.147.20.100
-
-# Add an IP to existing assignments
-ztctl member set-ip <network-id> <node-id> 10.147.20.101 --add
-```
-
-#### Set member name
-
-```bash
-ztctl member set-name <network-id> <node-id> "Production Server"
-```
-
-#### Enable bridge mode
-
-```bash
-# Enable bridging
-ztctl member bridge <network-id> <node-id> --enable
-
-# Disable bridging
-ztctl member bridge <network-id> <node-id> --disable
-```
-
-#### Remove a member
-
-```bash
-# With confirmation prompt
-ztctl member delete <network-id> <node-id>
-
-# Skip confirmation
-ztctl member delete <network-id> <node-id> --yes
-```
-
-## Examples
-
-### Complete Network Setup
-
-Here's a complete example of setting up a new network:
-
-```bash
-# 1. Check controller status
-ztctl status
-
-# 2. Create a new private network
-ztctl network create --name "Office Network" --cidr 10.10.10.0/24
-
-# Example output: Network ID: 1234567890abcdef
-
-# 3. View network details
-ztctl network show 1234567890abcdef
-
-# 4. A device joins the network, list members to see it
-ztctl member list 1234567890abcdef -v
-
-# 5. Authorize the new member
-ztctl member authorize 1234567890abcdef abc1234567 --name "Alice's Laptop"
-
-# 6. Optionally assign a static IP
-ztctl member set-ip 1234567890abcdef abc1234567 10.10.10.100
-
-# 7. Verify the member configuration
-ztctl member show 1234567890abcdef abc1234567
-```
-
-### Bulk Operations
-
-```bash
-# List all networks and their members
-for network in $(ztctl network list | tail -n +4 | awk '{print $1}'); do
-  echo "Network: $network"
-  ztctl member list $network -v
-  echo "---"
-done
-
-# Authorize all pending members in a network
-ztctl member list <network-id> -v | grep "✗" | awk '{print $1}' | while read node; do
-  ztctl member authorize <network-id> $node
-done
-```
-
-## Architecture
-
-The CLI is built with:
-
-- **Typer**: For elegant CLI interface with automatic help generation
-- **Rich**: For beautiful terminal output with tables and colors
-- **httpx**: For HTTP client (via generated OpenAPI client)
-- **OpenAPI Generator**: The `zero-tier-one-service-client` is auto-generated from `openapi.yaml`
-
-### Project Structure
-
-```
-zt/
-├── cli/
-│   ├── __init__.py
-│   ├── main.py          # Main CLI entry point
-│   ├── client.py        # API client configuration
-│   ├── networks.py      # Network management commands
-│   └── members.py       # Member management commands
-├── zero-tier-one-service-client/  # Generated API client
-├── openapi.yaml         # ZeroTier API specification
-├── pyproject.toml       # Project configuration
-└── README.md
-```
-
-## Development
-
-### Running from source
-
-```bash
-# Install in development mode
-uv pip install -e .
-uv pip install -e ./zero-tier-one-service-client
-
-# Run the CLI with uv
-uv run ztctl --help
-
-# Or directly from venv
-.venv/bin/ztctl --help
-```
-
-### Regenerating API Client
-
-If the OpenAPI spec changes:
-
-```bash
-# Use openapi-generator or similar tool to regenerate the client
-# The generated client should go in ./zero-tier-one-service-client/
-```
-
-## Troubleshooting
-
-### "No auth token found"
-
-Make sure:
-1. ZeroTier is installed and running
-2. You have permission to read the authtoken.secret file (may need sudo)
-3. Or set the `ZT_AUTH_TOKEN` environment variable
-
-### "This node is not configured as a controller"
-
-Your ZeroTier node needs to be set up as a controller. Follow the [ZeroTier controller setup guide](https://docs.zerotier.com/self-hosting/network-controllers/).
-
-### Connection refused
-
-Ensure:
-1. ZeroTier service is running: `sudo systemctl status zerotier-one` (Linux)
-2. The API is listening on the expected port (default: 9993)
-3. Check `ZT_API_URL` if using a non-standard configuration
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit issues or pull requests.
 
 ## License
 
-This project follows the same license as ZeroTier One (Apache 2.0).
-
-## Related Links
-
-- [ZeroTier Website](https://www.zerotier.com/)
-- [ZeroTier Documentation](https://docs.zerotier.com/)
-- [ZeroTier API Spec](https://github.com/zerotier/zerotier-one-api-spec)
-- [Self-Hosting Controllers](https://docs.zerotier.com/self-hosting/network-controllers/)
+This repository has no license file. Add one before you publish the code.
